@@ -1,0 +1,26 @@
+# ESP-IDF 构建产物与临时文件
+1.代码固件/butterfly/build/
+1.代码固件/butterfly/managed_components/
+1.代码固件/butterfly/dependencies.lock
+1.代码固件/butterfly/sdkconfig.old
+*.log
+
+# 编辑器与 IDE 个人配置
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Python / Node 临时文件
+__pycache__/
+*.pyc
+node_modules/
+
+# 操作系统与 CAD / EDA 备份锁文件
+.DS_Store
+Thumbs.db
+desktop.ini
+~$*
+*.bak
+*.lck
+*.tmp

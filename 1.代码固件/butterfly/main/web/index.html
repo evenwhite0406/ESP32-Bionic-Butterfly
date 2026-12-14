@@ -1,0 +1,1523 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="p1">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#0a0d0e">
+  <title>BUTTERFLY_FC // 仿生蝴蝶飞控终端</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --chassis: #0a0d0e;
+      --bezel: #121719;
+      --bezel-hi: #1a2124;
+      --well: #06090a;
+      --line: #232d31;
+      --line-hi: #37474d;
+      --ink: #ecf3ef;
+      --ink-dim: #96acb1;
+      --ink-mute: #7c949b;
+      --accent: #36f28a;
+      --accent-soft: rgba(54, 242, 138, .13);
+      --accent-glow: rgba(54, 242, 138, .38);
+      --accent2: #ffb534;
+      --accent2-soft: rgba(255, 181, 52, .14);
+      --danger: #ff3e52;
+      --danger-soft: rgba(255, 62, 82, .16);
+      --danger-glow: rgba(255, 62, 82, .42);
+      --mono: "JetBrains Mono", "Cascadia Code", "SFMono-Regular", Menlo, Consolas, "Liberation Mono", "PingFang SC", "Microsoft YaHei", monospace;
+      font-family: var(--mono);
+      color: var(--ink);
+      background: var(--chassis);
+    }
+    [data-theme="p3"] {
+      --accent: #ffb430;
+      --accent-soft: rgba(255, 180, 48, .14);
+      --accent-glow: rgba(255, 180, 48, .4);
+      --accent2: #4ce0e8;
+      --accent2-soft: rgba(76, 224, 232, .13);
+      --bezel: #161411;
+      --bezel-hi: #211d18;
+      --line: #332c23;
+      --line-hi: #4f4435;
+      --ink: #f7efe2;
+      --ink-dim: #b4a48c;
+      --ink-mute: #9a8b74;
+    }
+    [data-theme="ice"] {
+      --accent: #4de3ff;
+      --accent-soft: rgba(77, 227, 255, .13);
+      --accent-glow: rgba(77, 227, 255, .38);
+      --accent2: #ff9f43;
+      --accent2-soft: rgba(255, 159, 67, .14);
+      --bezel: #10151c;
+      --bezel-hi: #18202b;
+      --line: #233040;
+      --line-hi: #384e68;
+      --ink: #eaf3fa;
+      --ink-dim: #95adc6;
+      --ink-mute: #7890aa;
+    }
+    * { box-sizing: border-box; }
+    ::selection { background: var(--accent); color: #050a07; }
+    ::-webkit-scrollbar { width: 5px; height: 5px; }
+    ::-webkit-scrollbar-track { background: var(--chassis); }
+    ::-webkit-scrollbar-thumb { background: var(--line-hi); border-radius: 2px; }
+    html, body { margin: 0; padding: 0; min-height: 100%; background: var(--chassis); }
+    body {
+      min-width: 320px;
+      font-variant-numeric: tabular-nums;
+      -webkit-font-smoothing: antialiased;
+      background-image:
+        radial-gradient(ellipse 80% 45% at 50% 0%, rgba(255, 255, 255, .035), transparent 70%),
+        linear-gradient(180deg, #0d1113 0%, var(--chassis) 100%);
+    }
+    button, input, select { font: inherit; color: inherit; }
+    button { cursor: pointer; -webkit-tap-highlight-color: transparent; }
+    button:focus-visible, input:focus-visible, select:focus-visible, .pad:focus-visible, .fader-rail:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+    button:disabled, input:disabled, select:disabled { opacity: .38; cursor: not-allowed; }
+
+    .app {
+      width: min(100%, 620px);
+      min-height: 100vh;
+      margin: 0 auto;
+      padding: 8px 10px calc(52px + env(safe-area-inset-bottom));
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    /* 顶部常驻航电条：连接、电池、IMU 与永不滚走的红白急停 */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto auto;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 8px;
+      background: rgba(14, 19, 21, .94);
+      border: 1px solid var(--line-hi);
+      border-radius: 7px;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, .55), inset 0 1px 0 rgba(255, 255, 255, .05);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+    }
+    .brand { display: flex; align-items: center; gap: 7px; min-width: 0; }
+    .dot {
+      width: 9px;
+      height: 9px;
+      flex: none;
+      border-radius: 2px;
+      background: var(--accent2);
+      box-shadow: 0 0 8px var(--accent2);
+      transition: background .2s, box-shadow .2s;
+    }
+    .dot.online { background: var(--accent); box-shadow: 0 0 10px var(--accent-glow); }
+    .brand-txt { min-width: 0; }
+    .brand-row { display: flex; align-items: baseline; gap: 6px; }
+    h1 {
+      margin: 0;
+      font-size: 13px;
+      font-weight: 800;
+      letter-spacing: .04em;
+      color: var(--ink);
+      white-space: nowrap;
+    }
+    .rtt-badge {
+      font-size: 10px;
+      color: var(--accent);
+      background: var(--accent-soft);
+      border: 1px solid var(--line);
+      border-radius: 3px;
+      padding: 0 4px;
+      line-height: 15px;
+      white-space: nowrap;
+    }
+    .brand-sub {
+      font-size: 10px;
+      color: var(--ink-dim);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      margin-top: 1px;
+    }
+    .top-meters { display: flex; align-items: center; gap: 5px; }
+    .meter-chip {
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      padding: 3px 6px;
+      min-width: 58px;
+      background: var(--well);
+      border: 1px solid var(--line);
+      border-radius: 4px;
+    }
+    .meter-chip small { font-size: 8.5px; color: var(--ink-mute); letter-spacing: .06em; line-height: 1; }
+    .meter-val { font-size: 11.5px; font-weight: 700; color: var(--ink); line-height: 1.25; white-space: nowrap; }
+    .meter-val.good { color: var(--accent); }
+    .meter-val.bad { color: var(--danger); }
+    .vbat-bar {
+      height: 2.5px;
+      margin-top: 2px;
+      background: #1b2427;
+      border-radius: 1px;
+      overflow: hidden;
+    }
+    .vbat-fill {
+      height: 100%;
+      width: var(--vbat-pct, 0%);
+      background: var(--accent);
+      transition: width .25s ease, background .25s ease;
+    }
+    .vbat-fill.warn { background: var(--accent2); }
+    .vbat-fill.crit { background: var(--danger); }
+    .top-tools { display: flex; align-items: center; gap: 5px; }
+    .theme-btn {
+      height: 32px;
+      padding: 0 7px;
+      border-radius: 4px;
+      border: 1px solid var(--line-hi);
+      background: var(--bezel-hi);
+      color: var(--accent);
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: .05em;
+    }
+    .estop-mini {
+      height: 32px;
+      padding: 0 10px;
+      border-radius: 4px;
+      border: 1px solid var(--danger);
+      background: linear-gradient(180deg, #52141c, #310a10);
+      color: #ffd5da;
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: .06em;
+      box-shadow: 0 0 12px rgba(255, 62, 82, .22), inset 0 1px 0 rgba(255, 255, 255, .14);
+    }
+    .estop-mini:active { transform: translateY(1px); background: #6b1621; }
+
+    /* 实时双翼运动学 + 示波器仪表面板 */
+    .scope-bay {
+      position: relative;
+      border: 1px solid var(--line-hi);
+      border-radius: 7px;
+      background: var(--well);
+      overflow: hidden;
+      box-shadow: inset 0 2px 14px rgba(0, 0, 0, .85), 0 1px 0 rgba(255, 255, 255, .04);
+    }
+    .scope-bay::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      background: repeating-linear-gradient(0deg, rgba(255, 255, 255, .016) 0 1px, transparent 1px 3px);
+    }
+    .scope-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 4px 9px;
+      border-bottom: 1px solid #162024;
+      background: rgba(255, 255, 255, .02);
+      font-size: 10px;
+      color: var(--ink-dim);
+    }
+    .scope-tags { display: flex; align-items: center; gap: 6px; min-width: 0; }
+    .state-pill {
+      padding: 1px 6px;
+      border-radius: 3px;
+      border: 1px solid var(--line-hi);
+      background: var(--bezel);
+      color: var(--ink);
+      font-weight: 700;
+      font-size: 10px;
+      letter-spacing: .04em;
+    }
+    .state-pill.armed { border-color: var(--accent2); color: var(--accent2); background: var(--accent2-soft); }
+    .state-pill.flying { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+    .state-pill.fault { border-color: var(--danger); color: var(--danger); background: var(--danger-soft); }
+    .scope-metrics { display: flex; align-items: center; gap: 8px; font-size: 10px; white-space: nowrap; }
+    .scope-metrics b { color: var(--accent); font-weight: 700; }
+    .scope-metrics em { color: var(--accent2); font-style: normal; font-weight: 700; }
+    #scope-canvas { display: block; width: 100%; height: 92px; }
+
+    /* 单行命令提示条与停止告警条 */
+    .notice-bar {
+      padding: 6px 9px;
+      border-radius: 5px;
+      border: 1px solid var(--line);
+      background: var(--bezel);
+      font-size: 11px;
+      line-height: 1.45;
+      color: var(--ink-dim);
+      display: flex;
+      align-items: flex-start;
+      gap: 6px;
+    }
+    .notice-bar::before { content: ">"; color: var(--accent); font-weight: 800; flex: none; }
+    .stop-history {
+      padding: 6px 9px;
+      border-radius: 5px;
+      border: 1px solid rgba(255, 62, 82, .55);
+      background: var(--danger-soft);
+      color: #ffd5da;
+      font-size: 11px;
+      line-height: 1.45;
+    }
+    .stop-history::before { content: "[STOP_LOG] "; color: var(--danger); font-weight: 800; }
+
+    .panel { display: none; }
+    .panel.active { display: flex; flex-direction: column; gap: 8px; }
+
+    /* Mode-2 双拇指操控甲板：左垂直推杆 + 右高精度云台摇杆 */
+    .deck {
+      display: grid;
+      grid-template-columns: 94px minmax(0, 1fr);
+      gap: 8px;
+      align-items: stretch;
+    }
+    .deck-bay {
+      border: 1px solid var(--line-hi);
+      border-radius: 7px;
+      background: linear-gradient(180deg, var(--bezel-hi), var(--bezel));
+      padding: 8px;
+      display: flex;
+      flex-direction: column;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, .04), 0 4px 14px rgba(0, 0, 0, .35);
+    }
+    .bay-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 4px;
+      margin-bottom: 6px;
+      font-size: 9.5px;
+      color: var(--ink-mute);
+      letter-spacing: .06em;
+    }
+    .bay-head strong { font-size: 14px; color: var(--accent); font-weight: 800; letter-spacing: 0; }
+
+    /* 左侧垂直推杆（油门 / 扑翼强度） */
+    .fader-wrap {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+    }
+    .fader-rail {
+      position: relative;
+      width: 54px;
+      height: 204px;
+      border-radius: 6px;
+      border: 1px solid var(--line-hi);
+      background: var(--well);
+      box-shadow: inset 0 3px 10px rgba(0, 0, 0, .85);
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+      cursor: ns-resize;
+      overflow: hidden;
+    }
+    .fader-rail[aria-disabled="true"] { opacity: .42; cursor: not-allowed; }
+    .fader-ticks {
+      position: absolute;
+      inset: 8px 6px;
+      pointer-events: none;
+      background: repeating-linear-gradient(
+        to top,
+        rgba(255, 255, 255, .12) 0 1px,
+        transparent 1px 10%
+      );
+    }
+    .fader-start-line {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 21%;
+      border-top: 1px dashed var(--accent2);
+      pointer-events: none;
+    }
+    .fader-start-line::after {
+      content: "21%";
+      position: absolute;
+      right: 3px;
+      bottom: 2px;
+      font-size: 8px;
+      color: var(--accent2);
+      opacity: .85;
+    }
+    .fader-fill {
+      position: absolute;
+      left: 4px;
+      right: 4px;
+      bottom: 4px;
+      height: calc((100% - 8px) * var(--thr-ratio, 0));
+      border-radius: 3px;
+      background: linear-gradient(to top, rgba(54, 242, 138, .18), var(--accent-soft) 35%, var(--accent));
+      opacity: .55;
+      pointer-events: none;
+    }
+    .fader-knob {
+      position: absolute;
+      left: 4px;
+      right: 4px;
+      height: 28px;
+      bottom: calc(4px + (100% - 36px) * var(--thr-ratio, 0));
+      border-radius: 4px;
+      border: 1.5px solid var(--accent);
+      background: linear-gradient(180deg, #2b363a, #171e21 55%, #111719);
+      box-shadow: 0 3px 10px rgba(0, 0, 0, .75), inset 0 1px 0 rgba(255, 255, 255, .18);
+      display: grid;
+      place-items: center;
+      pointer-events: none;
+    }
+    .fader-knob::before {
+      content: "";
+      width: 24px;
+      height: 2px;
+      background: var(--accent);
+      box-shadow: 0 -4px 0 rgba(255, 255, 255, .2), 0 4px 0 rgba(255, 255, 255, .2);
+    }
+    .fader-presets {
+      width: 100%;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 4px;
+    }
+    .preset-btn {
+      height: 24px;
+      padding: 0;
+      border-radius: 3px;
+      border: 1px solid var(--line);
+      background: var(--well);
+      color: var(--ink-dim);
+      font-size: 10px;
+      font-weight: 700;
+    }
+    .preset-btn:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+    .preset-btn.active { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+
+    /* 右侧高精度矢量云台摇杆 */
+    .pad-stage {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+    }
+    .pad {
+      position: relative;
+      width: min(56vw, 224px);
+      aspect-ratio: 1;
+      border-radius: 50%;
+      border: 2px solid var(--line-hi);
+      background: radial-gradient(circle at 50% 45%, #111a1d 0%, var(--well) 74%, #030506 100%);
+      box-shadow: inset 0 4px 24px rgba(0, 0, 0, .92), 0 0 0 4px rgba(0, 0, 0, .35);
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+      outline: none;
+    }
+    .pad[aria-disabled="true"] { opacity: .42; filter: saturate(.35); }
+    .pad.dragging {
+      border-color: var(--accent);
+      box-shadow: inset 0 4px 26px rgba(0, 0, 0, .92), 0 0 18px var(--accent-soft), 0 0 0 1px var(--accent);
+    }
+    .pad-svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+    .pad-mark {
+      position: absolute;
+      font-size: 9.5px;
+      font-weight: 700;
+      color: var(--ink-dim);
+      letter-spacing: .05em;
+      pointer-events: none;
+    }
+    .pad-mark.up { top: 7px; left: 50%; transform: translateX(-50%); }
+    .pad-mark.down { bottom: 7px; left: 50%; transform: translateX(-50%); }
+    .pad-mark.left { left: 9px; top: 50%; transform: translateY(-50%); }
+    .pad-mark.right { right: 9px; top: 50%; transform: translateY(-50%); }
+    .pad-center {
+      position: absolute;
+      width: 31%;
+      height: 31%;
+      left: 50%;
+      top: 50%;
+      display: grid;
+      place-items: center;
+      border-radius: 50%;
+      background:
+        radial-gradient(circle at 35% 30%, #314147 0%, #172125 60%, #0d1316 100%);
+      border: 2px solid var(--accent);
+      box-shadow: 0 6px 18px rgba(0, 0, 0, .82), inset 0 1px 2px rgba(255, 255, 255, .25), 0 0 14px var(--accent-soft);
+      transform: translate(calc(-50% + var(--stick-x, 0px)), calc(-50% + var(--stick-y, 0px)));
+      pointer-events: none;
+    }
+    .pad-center::after {
+      content: "";
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      border: 1.5px solid var(--accent);
+      background: var(--accent-soft);
+    }
+    .stick-hud {
+      width: 100%;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      font-size: 11px;
+    }
+    .stick-hud span {
+      display: block;
+      text-align: center;
+      padding: 4px 6px;
+      border-radius: 4px;
+      border: 1px solid var(--line);
+      background: var(--well);
+      color: var(--ink);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* 硬件互锁拨键区 */
+    .cmd-bank {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .cmd-primary {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+    .sw-btn {
+      position: relative;
+      min-height: 48px;
+      padding: 6px 10px;
+      border-radius: 6px;
+      border: 1px solid var(--line-hi);
+      background: linear-gradient(180deg, var(--bezel-hi), var(--bezel));
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      font-size: 13px;
+      font-weight: 800;
+      letter-spacing: .04em;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, .07), 0 3px 10px rgba(0, 0, 0, .4);
+      transition: border-color .15s, background .15s, transform .08s, box-shadow .15s;
+    }
+    .sw-btn:active:not(:disabled) { transform: translateY(1px); }
+    .sw-led {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      flex: none;
+      background: var(--ink-mute);
+    }
+    .sw-arm { border-color: #296b45; color: var(--accent); background: linear-gradient(180deg, #132c1e, #0c1d14); }
+    .sw-arm .sw-led { background: var(--accent); box-shadow: 0 0 8px var(--accent-glow); }
+    .sw-arm.is-armed { border-color: var(--accent2); color: var(--accent2); background: linear-gradient(180deg, #33250e, #1f1607); }
+    .sw-arm.is-armed:disabled { opacity: .95; cursor: default; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .14), 0 0 16px rgba(255, 181, 52, .22); }
+    .sw-arm.is-armed .sw-led { background: var(--accent2); box-shadow: 0 0 8px var(--accent2); }
+    .sw-stop {
+      border-color: var(--danger);
+      color: #ffdce0;
+      background: linear-gradient(180deg, #52141c, #2f0a10);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, .12), 0 3px 14px rgba(255, 62, 82, .22);
+    }
+    .sw-stop .sw-led { background: var(--danger); box-shadow: 0 0 8px var(--danger-glow); }
+    .cmd-secondary {
+      display: grid;
+      grid-template-columns: minmax(0, 1.35fr) 1fr 1fr;
+      gap: 6px;
+    }
+    .mode-box {
+      position: relative;
+      display: flex;
+      align-items: center;
+      border: 1px solid var(--line-hi);
+      border-radius: 5px;
+      background: var(--well);
+      padding: 0 8px;
+      min-height: 38px;
+      gap: 6px;
+    }
+    .mode-box small { font-size: 9.5px; color: var(--ink-mute); flex: none; }
+    .mode-select {
+      width: 100%;
+      border: 0;
+      background: transparent;
+      color: var(--accent2);
+      font-size: 11.5px;
+      font-weight: 700;
+      outline: none;
+      min-width: 0;
+    }
+    .mode-select option { background: #101618; color: var(--ink); }
+    .mini-btn {
+      min-height: 38px;
+      padding: 4px 6px;
+      border-radius: 5px;
+      border: 1px solid var(--line-hi);
+      background: var(--bezel);
+      color: var(--ink);
+      font-size: 11px;
+      font-weight: 700;
+    }
+    .mini-btn:hover:not(:disabled) { border-color: var(--accent2); color: var(--accent2); }
+    .mini-btn:active:not(:disabled) { transform: translateY(1px); }
+
+    /* 折叠精密微调抽屉（保留原生 #intensity / #steering 滑条） */
+    .trim-drawer {
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      background: var(--bezel);
+      overflow: hidden;
+    }
+    .trim-drawer summary {
+      list-style: none;
+      padding: 7px 10px;
+      font-size: 11px;
+      color: var(--ink-dim);
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      user-select: none;
+    }
+    .trim-drawer summary::-webkit-details-marker { display: none; }
+    .trim-body {
+      padding: 8px 10px 10px;
+      border-top: 1px dashed var(--line);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .range-row-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      font-size: 11px;
+      color: var(--ink-dim);
+      margin-bottom: 4px;
+    }
+    .range-row-top strong { color: var(--accent); font-size: 12px; }
+    input[type=range] {
+      width: 100%;
+      height: 7px;
+      margin: 8px 0 6px;
+      appearance: none;
+      -webkit-appearance: none;
+      border-radius: 2px;
+      border: 1px solid var(--line);
+      background: linear-gradient(to right, var(--accent) var(--fill, 0%), var(--well) var(--fill, 0%));
+    }
+    input[type=range]::-webkit-slider-thumb {
+      appearance: none;
+      -webkit-appearance: none;
+      width: 20px;
+      height: 20px;
+      border-radius: 3px;
+      background: var(--bezel-hi);
+      border: 2px solid var(--accent);
+      box-shadow: 0 2px 6px rgba(0, 0, 0, .65);
+    }
+    input[type=range]::-moz-range-thumb {
+      width: 18px;
+      height: 18px;
+      border-radius: 3px;
+      background: var(--bezel-hi);
+      border: 2px solid var(--accent);
+    }
+    .range-scale { display: flex; justify-content: space-between; font-size: 9.5px; color: var(--ink-mute); }
+
+    /* 诊断寄存器表 + 实时终端事件流 */
+    .sec-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11px;
+      color: var(--ink-dim);
+      letter-spacing: .05em;
+      padding: 2px 2px 0;
+    }
+    .sec-head b { color: var(--accent); }
+    .status-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+    }
+    .detail {
+      padding: 7px 9px;
+      border: 1px solid var(--line);
+      border-radius: 5px;
+      background: var(--bezel);
+    }
+    .detail .reg { display: block; font-size: 9.5px; color: var(--ink-mute); letter-spacing: .06em; }
+    .detail small { display: block; font-size: 10.5px; color: var(--ink-dim); margin-top: 1px; }
+    .detail strong { display: block; margin-top: 4px; font-size: 13px; color: var(--ink); overflow-wrap: anywhere; }
+
+    .log-box {
+      border: 1px solid var(--line-hi);
+      border-radius: 6px;
+      background: var(--well);
+      overflow: hidden;
+    }
+    .log-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 6px 9px;
+      border-bottom: 1px solid var(--line);
+      background: var(--bezel);
+      font-size: 10.5px;
+      color: var(--ink-dim);
+    }
+    .log-actions { display: flex; gap: 5px; }
+    .log-btn {
+      padding: 2px 8px;
+      font-size: 10px;
+      font-weight: 700;
+      border-radius: 3px;
+      border: 1px solid var(--line-hi);
+      background: var(--bezel-hi);
+      color: var(--accent);
+    }
+    .log-stream {
+      margin: 0;
+      padding: 7px 9px;
+      height: 126px;
+      overflow-y: auto;
+      font-size: 10.5px;
+      line-height: 1.5;
+      color: var(--ink-dim);
+      white-space: pre-wrap;
+      word-break: break-all;
+    }
+
+    /* 操作规范面板 */
+    .help {
+      padding: 12px 13px;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      background: var(--bezel);
+      font-size: 12px;
+      line-height: 1.72;
+      color: var(--ink-dim);
+    }
+    .help h2 {
+      margin: 0 0 8px;
+      font-size: 13.5px;
+      color: var(--accent);
+      padding-bottom: 6px;
+      border-bottom: 1px dashed var(--line);
+    }
+    .help p { margin: 7px 0; }
+    .help strong { color: var(--accent2); }
+    .kbd-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 6px;
+      margin-top: 10px;
+    }
+    .kbd-item {
+      padding: 6px 8px;
+      border: 1px solid var(--line);
+      border-radius: 4px;
+      background: var(--well);
+      font-size: 11px;
+    }
+    .kbd-item code { color: var(--accent); font-weight: 700; }
+
+    /* 固定底部功能键导航坞 */
+    .nav {
+      position: fixed;
+      left: 50%;
+      bottom: 0;
+      transform: translateX(-50%);
+      width: min(100%, 620px);
+      z-index: 25;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+      padding: 6px 10px calc(6px + env(safe-area-inset-bottom));
+      background: rgba(10, 13, 14, .95);
+      border-top: 1px solid var(--line-hi);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+    }
+    .nav button {
+      border: 1px solid var(--line);
+      border-radius: 5px;
+      background: var(--bezel);
+      color: var(--ink-dim);
+      padding: 6px 4px;
+      font-size: 11.5px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+    }
+    .nav button code { font-size: 9.5px; color: var(--ink-mute); }
+    .nav button.selected {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
+    .nav button.selected code { color: var(--accent); }
+
+    /* 横屏专业双手 FPV 布局自适应（390px 高度一屏全显，无截断无换行） */
+    @media (orientation: landscape) and (max-height: 540px) {
+      .app { width: 100%; max-width: 960px; min-height: 0; padding: 4px 10px 34px; gap: 4px; }
+      .nav { width: 100%; max-width: 960px; padding: 3px 10px calc(3px + env(safe-area-inset-bottom)); }
+      .nav button { padding: 4px; font-size: 11px; }
+      .topbar { padding: 4px 8px; }
+      .theme-btn, .estop-mini { height: 26px; }
+      .scope-top { padding: 2px 8px; }
+      #scope-canvas { height: 48px; }
+      .notice-bar { padding: 3px 8px; font-size: 10.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      #control-panel.active {
+        display: grid;
+        grid-template-columns: 112px minmax(0, 1fr) 212px;
+        grid-template-rows: 1fr;
+        gap: 8px;
+        align-items: stretch;
+      }
+      .deck { display: contents; }
+      .deck-throttle { grid-column: 1; grid-row: 1; padding: 6px; }
+      .deck-stick { grid-column: 3; grid-row: 1; padding: 6px; }
+      .cmd-bank { grid-column: 2; grid-row: 1; justify-content: center; gap: 6px; }
+      .trim-drawer { display: none; }
+      .bay-head { margin-bottom: 4px; width: 100%; }
+      .fader-rail { width: 52px; height: 110px; }
+      .fader-presets { gap: 3px; }
+      .preset-btn { height: 22px; }
+      .pad-stage { gap: 4px; }
+      .pad { width: 136px; }
+      .stick-hud span { padding: 2px 4px; font-size: 10px; }
+      .sw-btn { min-height: 44px; white-space: nowrap; }
+      .mini-btn, .mode-box { min-height: 36px; white-space: nowrap; }
+    }
+    @media (max-width: 360px) {
+      .deck { grid-template-columns: 82px minmax(0, 1fr); gap: 6px; }
+      .pad { width: 196px; }
+      .fader-rail { width: 48px; height: 186px; }
+      .meter-chip { min-width: 50px; padding: 3px 4px; }
+      .theme-btn { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <main class="app">
+    <header class="topbar" aria-live="polite">
+      <div class="brand">
+        <i id="link-dot" class="dot"></i>
+        <div class="brand-txt">
+          <div class="brand-row">
+            <h1>BUTTERFLY_FC</h1>
+          </div>
+          <div id="ssid" class="brand-sub"><span id="link-text">正在连接飞控</span></div>
+        </div>
+      </div>
+      <div class="top-meters">
+        <div class="meter-chip">
+          <small>VBAT_2S</small>
+          <div id="battery" class="meter-val">-- V</div>
+          <div class="vbat-bar"><div id="vbat-fill" class="vbat-fill"></div></div>
+        </div>
+        <div class="meter-chip">
+          <small>IMU</small>
+          <div id="imu" class="meter-val">等待</div>
+        </div>
+      </div>
+      <div class="top-tools">
+        <button type="button" id="theme-toggle" class="theme-btn" title="切换荧光屏配色">P1</button>
+        <button type="button" id="stop-quick" class="estop-mini" aria-label="紧急停止">STOP</button>
+      </div>
+    </header>
+
+    <section class="scope-bay" aria-label="实时双翼与目标波形示波器">
+      <div class="scope-top">
+        <div class="scope-tags">
+          <span id="output" class="state-pill">已关闭</span>
+          <span id="mode-value">手动</span>
+          <span id="rtt-badge" class="rtt-badge">--ms</span>
+        </div>
+        <div class="scope-metrics">
+          <span>L:<b id="scope-l">OFF</b></span>
+          <span>R:<em><span id="scope-r">OFF</span></em></span>
+          <span id="scope-period">--ms</span>
+        </div>
+      </div>
+      <canvas id="scope-canvas" width="600" height="120" aria-hidden="true"></canvas>
+    </section>
+
+    <div class="notice-bar" id="notice" role="status">上电保持停止。等待电池与 IMU 就绪后，强度归零并点击“解锁控制”，再逐步增加扑翼强度。</div>
+    <div class="stop-history" id="stop-history" role="alert" hidden></div>
+
+    <section id="control-panel" class="panel active" aria-label="飞控台">
+      <div class="deck">
+        <div class="deck-bay deck-throttle">
+          <div class="bay-head"><span>THR</span><strong id="intensity-value">0%</strong></div>
+          <div class="fader-wrap">
+            <div class="fader-rail" id="throttle-rail" tabindex="0" role="slider" aria-label="扑翼强度垂直推杆" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-disabled="true">
+              <div class="fader-ticks" aria-hidden="true"></div>
+              <div class="fader-start-line" aria-hidden="true"></div>
+              <div class="fader-fill" id="fader-fill"></div>
+              <div class="fader-knob" id="fader-knob"></div>
+            </div>
+            <div class="fader-presets">
+              <button type="button" class="preset-btn" data-thr="0">0%</button>
+              <button type="button" class="preset-btn" data-thr="35">35%</button>
+              <button type="button" class="preset-btn" data-thr="60">60%</button>
+              <button type="button" class="preset-btn" data-thr="90">90%</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="deck-bay deck-stick">
+          <div class="bay-head"><span>GIMBAL_2AX // 转向 · 俯仰</span><span>DZ 0.06</span></div>
+          <div class="pad-stage">
+            <div class="pad" id="joystick" tabindex="0" role="application" aria-label="双轴飞行摇杆" aria-describedby="joystick-help" aria-disabled="true">
+              <svg class="pad-svg" viewBox="-100 -100 200 200" aria-hidden="true">
+                <circle cx="0" cy="0" r="88" fill="none" stroke="currentColor" stroke-opacity=".11" stroke-width="1"/>
+                <circle cx="0" cy="0" r="58" fill="none" stroke="currentColor" stroke-opacity=".13" stroke-width="1" stroke-dasharray="3 4"/>
+                <circle cx="0" cy="0" r="28" fill="none" stroke="currentColor" stroke-opacity=".14" stroke-width="1" stroke-dasharray="2 4"/>
+                <circle cx="0" cy="0" r="7" fill="none" stroke="var(--accent2)" stroke-opacity=".45" stroke-width="1"/>
+                <line x1="-92" y1="0" x2="92" y2="0" stroke="currentColor" stroke-opacity=".14" stroke-width="1"/>
+                <line x1="0" y1="-92" x2="0" y2="92" stroke="currentColor" stroke-opacity=".14" stroke-width="1"/>
+                <line id="stick-line" x1="0" y1="0" x2="0" y2="0" stroke="var(--accent)" stroke-width="2" stroke-linecap="round" stroke-opacity=".85"/>
+                <circle id="stick-dot" cx="0" cy="0" r="3.5" fill="var(--accent)" opacity="0"/>
+              </svg>
+              <span class="pad-mark up" aria-hidden="true">PITCH-</span>
+              <span class="pad-mark left" aria-hidden="true">L-</span>
+              <div class="pad-center" id="joystick-knob"></div>
+              <span class="pad-mark right" aria-hidden="true">R+</span>
+              <span class="pad-mark down" aria-hidden="true">PITCH+</span>
+            </div>
+            <div class="stick-hud" aria-live="polite">
+              <span id="stick-steering">转向：居中</span>
+              <span id="stick-pitch">俯仰：居中</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="cmd-bank">
+        <div class="cmd-primary">
+          <button type="button" class="sw-btn sw-arm" id="arm"><i class="sw-led" aria-hidden="true"></i><span id="arm-label">解锁控制</span></button>
+          <button type="button" class="sw-btn sw-stop" id="stop"><i class="sw-led" aria-hidden="true"></i><span>停止并锁定</span></button>
+        </div>
+        <div class="cmd-secondary">
+          <div class="mode-box">
+            <small>MODE</small>
+            <select id="flight-mode" class="mode-select" aria-label="控制模式">
+              <option value="manual">手动直控</option>
+              <option value="auto">姿态辅助</option>
+            </select>
+          </div>
+          <button type="button" class="mini-btn" id="neutral">[ZERO] 归零</button>
+          <button type="button" class="mini-btn" id="straight">[TRIM] 直线</button>
+        </div>
+      </div>
+
+      <details class="trim-drawer">
+        <summary>
+          <span>精细滑条微调（强度 / 转向）</span>
+          <span id="steering-value">居中</span>
+        </summary>
+        <div class="trim-body">
+          <div>
+            <div class="range-row-top"><label for="intensity">扑翼强度精细滑条</label><strong id="intensity-mirror">0%</strong></div>
+            <input id="intensity" type="range" min="0" max="100" value="0">
+            <div class="range-scale"><span>0% GLIDE</span><span>21% START</span><span>60% CRUISE</span><span>100% MAX</span></div>
+          </div>
+          <div>
+            <div class="range-row-top"><label for="steering">转向差动精细滑条</label><strong id="steering-mirror">居中</strong></div>
+            <input id="steering" type="range" min="-100" max="100" value="0">
+            <div class="range-scale"><span>-100 左满舵</span><span>0 居中</span><span>+100 右满舵</span></div>
+          </div>
+        </div>
+      </details>
+      <div id="joystick-help" hidden>左右转向；前推低头、后拉抬头。松手回中，扑翼强度由左侧推杆独立控制。</div>
+    </section>
+
+    <section id="status-panel" class="panel" aria-label="诊断终端">
+      <div class="sec-head"><span><b>#</b> TELEMETRY_REG // 真实飞控遥测寄存器</span><span id="gen-tag">GEN:--</span></div>
+      <div class="status-grid">
+        <div class="detail"><span class="reg">ADC_GPIO0</span><small>电池采样</small><strong id="battery-detail">等待数据</strong></div>
+        <div class="detail"><span class="reg">IMU_MPU6050</span><small>IMU 标定</small><strong id="imu-detail">等待数据</strong></div>
+        <div class="detail"><span class="reg">FC_STATE</span><small>飞行状态</small><strong id="flight-detail">等待数据</strong></div>
+        <div class="detail"><span class="reg">WING_MODE</span><small>运动模式</small><strong id="motion-detail">停止</strong></div>
+        <div class="detail"><span class="reg">FAULT_REG</span><small>当前保护原因</small><strong id="fault-detail">等待数据</strong></div>
+        <div class="detail"><span class="reg">RX_PACKETS</span><small>指令接收次数</small><strong id="command-count">0</strong></div>
+        <div class="detail"><span class="reg">LAST_STOP</span><small>最近停止原因</small><strong id="last-stop-detail">尚无停止记录</strong></div>
+        <div class="detail"><span class="reg">STOP_COUNT</span><small>累计停止次数</small><strong id="stop-count">0</strong></div>
+      </div>
+
+      <div class="log-box">
+        <div class="log-bar">
+          <span>EVENT_LOG // 飞控链路实时日志</span>
+          <div class="log-actions">
+            <button type="button" id="log-copy" class="log-btn">复制报告</button>
+            <button type="button" id="log-clear" class="log-btn">清空</button>
+          </div>
+        </div>
+        <pre id="event-log" class="log-stream">等待飞控状态帧...</pre>
+      </div>
+      <div class="notice-bar">本页仅展示真实传感器、网络往返时延与固件状态，不含未测量的机身温度、高度或电池百分比估算；示波器波形为指令目标可视化预览。</div>
+    </section>
+
+    <section id="info-panel" class="panel" aria-label="操作规范">
+      <div class="sec-head"><span><b>#</b> FLIGHT_MANUAL // 安全操作与按键说明</span><span>50HZ PWM</span></div>
+      <div class="help">
+        <h2>仿生蝴蝶本地飞控操作说明</h2>
+        <p>手机连接飞控发出的 Wi-Fi 热点，浏览器访问 <strong>http://192.168.4.1</strong>。热点不提供互联网，手机提示“无网络”属正常现象。</p>
+        <p>上电不会自动扑翼。须等待电池与 IMU 静止标定就绪，确保强度、转向与俯仰归零后点击 <strong>解锁控制</strong>。左侧垂直推杆（或快捷档位）控制扑翼强度：0～20% 为低强度滑翔保持（仍有静态保持 PWM），21% 起进入扑翼运行并逐步提升频率（450～350 ms）。要彻底关闭 PWM，请点任意位置的 <strong>STOP / 停止并锁定</strong>。</p>
+        <p>右侧双轴摇杆左右连续转向（负左、正右），前推低头（负俯仰）、后拉抬头（正俯仰），松手自动回中并保持当前强度。手动模式直接映射左右差动与俯仰偏置并保留直飞偏航阻尼；姿态辅助模式叠加原 IMU / PID 姿态补偿（启动先走 RECOVERY 恢复 0° 再入 AUTO）。机身闭环补偿方向须以装翼实测为准。</p>
+        <p>网页关闭、切入后台、热点断开或控制心跳超时 1000 ms 均会立即撤销授权并停止，重连后必须重新解锁。<strong>软件停止 PWM 不会切断直连 2S 电池的舵机电源。</strong></p>
+        <div class="kbd-grid">
+          <div class="kbd-item"><code>方向键</code> 聚焦摇杆双轴控制</div>
+          <div class="kbd-item"><code>Space</code> 摇杆一键回中</div>
+          <div class="kbd-item"><code>Esc</code> 立即发送紧急停止</div>
+          <div class="kbd-item"><code>横屏</code> 自动切换双手 FPV 布局</div>
+        </div>
+      </div>
+    </section>
+
+    <nav class="nav" aria-label="页面导航">
+      <button type="button" class="selected" data-panel="control-panel"><code>F1</code><span>飞控台</span></button>
+      <button type="button" data-panel="status-panel"><code>F2</code><span>诊断</span></button>
+      <button type="button" data-panel="info-panel"><code>F3</code><span>说明</span></button>
+    </nav>
+  </main>
+
+  <script>
+    const $ = id => document.getElementById(id);
+    const state = { socket: null, seq: 0, intensity: 0, steering: 0, pitch: 0, generation: null, armed: false, armPending: false, stopPending: false, online: false, ready: false, enabled: false, autoMode: false, reconnect: null, pointerId: null, keys: new Set() };
+    const ui = { faderPointer: null, txAt: 0, rttMs: null, lastLoggedStop: -1, lastLoggedState: '', lastLoggedOnline: null, logs: [], themeIdx: 0, lastData: null };
+    const sim = { phase: 0, amp: 0, period: 450, lastTs: 0, traceL: [], traceR: [] };
+    const themes = ['p1', 'p3', 'ice'];
+    const themeLabels = { p1: 'P1', p3: 'P3', ice: 'ICE' };
+    const reasons = { controller_busy: '另一个页面已持有控制权。', stopped: '已停止并撤销解锁；重新解锁后才能继续。', arm_required: '控制授权已失效，请归零并重新解锁。', zero_required: '解锁前强度、转向和俯仰必须为零。', not_ready: '飞控尚未就绪，请检查电池与 IMU 状态。', bench_mode: '当前为台架固件，网页不能控制扑翼。', invalid_command: '控制指令格式无效。', invalid_json: '控制指令内容无效。', invalid_frame: '控制帧不受支持。' };
+    const motionNames = { STOP: '停止', GLIDE: '低强度滑翔', FORWARD: '前进 / 直线', STRAIGHT: '直线', TURN_LEFT: '左转', TURN_RIGHT: '右转' };
+    const stateNames = { DISARMED: '未解锁', ARMED_IDLE: '已解锁待命', FLYING: '扑翼运行', RECOVERY: '姿态恢复', AUTO: '姿态辅助', ARMED: '已解锁', ACTIVE: '运动中', RUNNING: '运动中', FAULT: '保护停止', STOPPED: '已停止' };
+    const STICK_DEADZONE = 0.06;
+    const isDemo = typeof location !== 'undefined' && typeof location.search === 'string' && location.search.includes('demo=1');
+
+    function haptic(ms) {
+      if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') navigator.vibrate(ms);
+    }
+    function pushLog(tag, msg) {
+      const now = new Date();
+      const pad = n => String(n).padStart(2, '0');
+      const ts = pad(now.getHours()) + ':' + pad(now.getMinutes()) + ':' + pad(now.getSeconds()) + '.' + Math.floor(now.getMilliseconds() / 100);
+      ui.logs.push('[' + ts + '] ' + tag + ' ' + msg);
+      if (ui.logs.length > 60) ui.logs.shift();
+      const el = $('event-log');
+      if (el) { el.textContent = ui.logs.join('\n'); if (typeof el.scrollTop === 'number') el.scrollTop = el.scrollHeight; }
+    }
+    function send(packet) {
+      if (!state.socket || state.socket.readyState !== WebSocket.OPEN) return false;
+      // 拖动只保留最新控制值；网络拥塞时不继续堆积普通帧，STOP 始终优先发送。
+      if (packet.type !== 'stop' && packet.type !== 'disarm' && (state.socket.bufferedAmount || 0) > 512) return false;
+      ui.txAt = Date.now();
+      state.socket.send(JSON.stringify(packet));
+      return true;
+    }
+    function joystickTravel() {
+      const rect = $('joystick').getBoundingClientRect();
+      return Math.max(1, (Math.min(rect.width, rect.height) - 24) * .31);
+    }
+    function updateControls() {
+      $('intensity').value = state.intensity;
+      $('steering').value = state.steering;
+      $('intensity').style.setProperty('--fill', state.intensity + '%');
+      $('steering').style.setProperty('--fill', (state.steering + 100) / 2 + '%');
+      $('intensity-value').textContent = state.intensity + '%';
+      $('intensity-mirror').textContent = state.intensity + '%';
+      const ratio = Math.max(0, Math.min(1, state.intensity / 100));
+      $('fader-fill').style.setProperty('--thr-ratio', String(ratio));
+      $('fader-knob').style.setProperty('--thr-ratio', String(ratio));
+      $('throttle-rail').setAttribute('aria-valuenow', String(state.intensity));
+      const steeringText = state.steering === 0 ? '居中' : (state.steering < 0 ? '左 ' + -state.steering : '右 ' + state.steering);
+      const pitchText = state.pitch === 0 ? '居中' : (state.pitch < 0 ? '低头 ' + -state.pitch : '抬头 ' + state.pitch);
+      $('steering-value').textContent = steeringText;
+      $('steering-mirror').textContent = steeringText;
+      $('stick-steering').textContent = '转向：' + steeringText;
+      $('stick-pitch').textContent = '俯仰：' + pitchText;
+      const travel = joystickTravel();
+      $('joystick-knob').style.setProperty('--stick-x', state.steering / 100 * travel + 'px');
+      $('joystick-knob').style.setProperty('--stick-y', state.pitch / 100 * travel + 'px');
+      // 同步矢量摇杆中心的实时拉线与端点指示。
+      const vx = (state.steering * 0.66).toFixed(1);
+      const vy = (state.pitch * 0.66).toFixed(1);
+      $('stick-line').setAttribute('x2', vx);
+      $('stick-line').setAttribute('y2', vy);
+      $('stick-dot').setAttribute('cx', vx);
+      $('stick-dot').setAttribute('cy', vy);
+      $('stick-dot').setAttribute('opacity', (state.steering || state.pitch) ? '1' : '0');
+
+      const disabled = !state.online || !state.armed || state.stopPending;
+      $('intensity').disabled = disabled;
+      $('steering').disabled = disabled;
+      $('neutral').disabled = disabled;
+      $('straight').disabled = disabled;
+      $('joystick').setAttribute('aria-disabled', String(disabled));
+      $('throttle-rail').setAttribute('aria-disabled', String(disabled));
+      document.querySelectorAll('.preset-btn').forEach(btn => {
+        btn.disabled = disabled;
+        btn.classList.toggle('active', !disabled && Number(btn.dataset.thr) === state.intensity);
+      });
+      $('arm').disabled = !state.online || !state.enabled || !state.ready || state.armed || state.armPending || state.stopPending;
+      $('arm').classList.toggle('is-armed', state.armed);
+      $('arm-label').textContent = state.armPending ? '等待确认...' : state.armed ? '已解锁运行' : '解锁控制';
+      $('flight-mode').disabled = !state.online || state.stopPending;
+      $('flight-mode').value = state.autoMode ? 'auto' : 'manual';
+      $('mode-value').textContent = state.autoMode ? '姿态辅助' : '手动';
+    }
+    function transmitControl() {
+      if (!state.online || !state.armed || state.stopPending || state.generation === null) return;
+      send({ type: 'control', seq: ++state.seq, generation: state.generation, intensity: state.intensity, steering: state.steering, pitch_percent: state.pitch, auto_mode: state.autoMode });
+    }
+    function centerJoystick(transmit = true) {
+      const pointerId = state.pointerId;
+      state.pointerId = null;
+      state.keys.clear();
+      state.steering = 0; state.pitch = 0;
+      $('joystick').classList.remove('dragging');
+      if (pointerId !== null && $('joystick').hasPointerCapture(pointerId)) $('joystick').releasePointerCapture(pointerId);
+      updateControls();
+      if (transmit) transmitControl();
+    }
+    function setLink(online) {
+      state.online = online;
+      $('link-dot').classList.toggle('online', online);
+      $('link-text').textContent = online ? '飞控网页已连接' : '飞控网页连接中断';
+      if (ui.lastLoggedOnline !== online) {
+        ui.lastLoggedOnline = online;
+        pushLog('LINK', online ? 'WebSocket 已建立连接' : 'WebSocket 连接中断');
+      }
+      if (!online) {
+        // 断线只保留尚未确认的停止请求，绝不保留可自动恢复的运动量。
+        state.armed = false; state.armPending = false; state.ready = false;
+        state.generation = null; state.intensity = 0; ui.rttMs = null; centerJoystick(false);
+        $('rtt-badge').textContent = '--ms';
+        $('battery').textContent = '-- V'; $('imu').textContent = '未知'; $('output').textContent = '未知';
+        $('vbat-fill').style.setProperty('--vbat-pct', '0%');
+        $('notice').textContent = state.stopPending
+          ? '停止指令尚未确认；请通过物理方式切断舵机电源。'
+          : '网页连接已中断；飞控会撤销授权并停止，重连后需要重新解锁。';
+      }
+      updateControls();
+    }
+    function render(data) {
+      if (data.type !== 'status') return;
+      ui.lastData = data;
+      if (ui.txAt > 0) {
+        const dt = Date.now() - ui.txAt;
+        if (dt >= 0 && dt < 2000) { ui.rttMs = dt; $('rtt-badge').textContent = dt + 'ms'; }
+      }
+      if (data.ssid) $('ssid').textContent = data.ssid;
+      const fresh = data.battery_valid && data.battery_age_ms <= 1500;
+      $('battery').textContent = fresh ? (data.battery_mv / 1000).toFixed(2) + ' V' : '-- V';
+      $('battery').classList.toggle('good', fresh && data.battery_mv >= 7400);
+      $('battery').classList.toggle('bad', !fresh || data.battery_mv < 7200);
+      // 仅按真实 2S 电压窗口（6.8V～8.4V）绘制电压条，不标称精确电量百分比。
+      const vPct = fresh ? Math.max(4, Math.min(100, Math.round((data.battery_mv - 6800) / 16))) : 0;
+      $('vbat-fill').style.setProperty('--vbat-pct', vPct + '%');
+      $('vbat-fill').classList.toggle('warn', fresh && data.battery_mv < 7400 && data.battery_mv >= 7150);
+      $('vbat-fill').classList.toggle('crit', !fresh || data.battery_mv < 7150);
+
+      $('imu').textContent = !data.imu_healthy ? '异常' : data.imu_calibrated ? '就绪' : '标定中';
+      $('imu').classList.toggle('good', !!data.imu_healthy && !!data.imu_calibrated);
+      $('imu').classList.toggle('bad', !data.imu_healthy);
+      const outLabel = data.bench_active ? '台架输出' : data.flight_active ? '扑翼运行'
+        : data.flight_armed ? '位置保持' : '已关闭';
+      $('output').textContent = outLabel;
+      $('output').classList.toggle('bad', !!data.bench_active || !!data.flight_armed);
+      $('output').classList.toggle('armed', !!data.flight_armed && !data.flight_active);
+      $('output').classList.toggle('flying', !!data.flight_active);
+      $('output').classList.toggle('fault', data.flight_fault && data.flight_fault !== 'NONE');
+
+      $('battery-detail').textContent = fresh ? data.battery_mv + ' mV，数据新鲜' : '无有效的新鲜读数';
+      $('imu-detail').textContent = !data.imu_healthy ? '读取异常' : data.imu_calibrated ? '陀螺仪零偏已就绪' : '正在静止标定';
+      $('command-count').textContent = String(data.command_count || 0);
+      $('flight-detail').textContent = stateNames[data.flight_state] || data.flight_state || '未知';
+      $('motion-detail').textContent = motionNames[data.flight_mode] || data.flight_mode || '停止';
+      $('fault-detail').textContent = data.flight_fault === 'NONE' ? '无' : data.flight_fault || '未知';
+      $('last-stop-detail').textContent = data.last_stop_reason || '尚无停止记录';
+      $('stop-count').textContent = String(data.stop_count || 0);
+      $('gen-tag').textContent = 'GEN:' + (Number.isInteger(data.generation) ? data.generation : '--');
+      $('stop-history').hidden = !data.last_stop_reason;
+      $('stop-history').textContent = data.last_stop_reason ? '最近停止（第 ' + (data.stop_count || 0) + ' 次）：' + data.last_stop_reason : '';
+
+      const nextCount = data.stop_count || 0;
+      if (ui.lastLoggedStop >= 0 && nextCount > ui.lastLoggedStop && data.last_stop_reason) {
+        pushLog('STOP', '#' + nextCount + ' ' + data.last_stop_reason);
+      }
+      ui.lastLoggedStop = nextCount;
+      const stKey = (data.flight_state || '') + '/' + (data.flight_mode || '');
+      if (stKey !== ui.lastLoggedState) {
+        ui.lastLoggedState = stKey;
+        pushLog('STAT', stKey + (data.flight_fault && data.flight_fault !== 'NONE' ? ' fault=' + data.flight_fault : ''));
+      }
+
+      state.generation = Number.isInteger(data.generation) ? data.generation : null;
+      state.enabled = !!data.actuation_enabled;
+      state.ready = !!data.flight_ready;
+      state.armed = !!data.control_armed && !!data.is_controller;
+      if (data.reason === 'armed' || !data.accepted) state.armPending = false;
+      if (data.stop_latched && !data.control_armed) state.stopPending = false;
+      if (!state.armed) { state.intensity = 0; centerJoystick(false); }
+      if (state.armed) state.autoMode = !!data.auto_mode;
+      updateControls();
+      if (state.stopPending) $('notice').textContent = '停止指令已发送，等待飞控确认。';
+      else if (!data.accepted && data.reason && data.reason !== 'ok') $('notice').textContent = reasons[data.reason] || '指令未被接受。';
+      else if (data.reason === 'stopped') $('notice').textContent = reasons.stopped;
+      else if (!state.enabled) $('notice').textContent = reasons.bench_mode;
+      else if (state.armed) $('notice').textContent = '已解锁。左推杆控扑翼强度，右摇杆控转向与俯仰；松杆回中保持当前强度。';
+      else $('notice').textContent = state.ready ? '飞控已就绪。强度与摇杆已归零，请点击“解锁控制”开始。' : reasons.not_ready;
+    }
+
+    // 仅在显式访问 ?demo=1 时启用本地回环演示，不影响真实 192.168.4.1 飞控通信。
+    function createDemoSocket() {
+      let gen = 1, armed = false, stopLatched = false, stopCount = 0, cmdCount = 0, lastStop = '';
+      let thr = 0, steer = 0, pitch = 0, auto = false;
+      const sock = {
+        readyState: 1, bufferedAmount: 0,
+        send(raw) {
+          const p = JSON.parse(raw);
+          let accepted = true, reason = 'ok';
+          if (p.type === 'arm') {
+            if (p.intensity === 0 && p.steering === 0 && (p.pitch_percent || 0) === 0 && p.generation === gen) {
+              armed = true; stopLatched = false; auto = !!p.auto_mode; gen++; cmdCount++; reason = 'armed';
+            } else { accepted = false; reason = 'zero_required'; }
+          } else if (p.type === 'control') {
+            if (armed && p.generation === gen) {
+              thr = p.intensity; steer = p.steering; pitch = p.pitch_percent || 0; auto = !!p.auto_mode; cmdCount++; reason = 'controlled';
+            } else { accepted = false; reason = 'arm_required'; }
+          } else if (p.type === 'stop' || p.type === 'disarm') {
+            if (armed || !stopLatched) { stopCount++; lastStop = '网页停止指令（演示）'; }
+            armed = false; stopLatched = true; thr = 0; steer = 0; pitch = 0; gen++; reason = 'stopped';
+          }
+          const powered = armed && thr > 20;
+          const fState = !armed ? 'DISARMED' : !powered ? 'ARMED_IDLE' : auto ? 'AUTO' : 'FLYING';
+          const fMode = !armed ? 'STOP' : !powered ? 'GLIDE' : steer < -10 ? 'TURN_LEFT' : steer > 10 ? 'TURN_RIGHT' : 'STRAIGHT';
+          setTimeout(() => {
+            if (sock.onmessage) sock.onmessage({ data: JSON.stringify({
+              type: 'status', accepted, reason, seq: p.seq || 0, ssid: 'Butterfly-FC-DEMO',
+              battery_mv: 8140 - Math.round(thr * 1.6), battery_valid: true, battery_age_ms: 40,
+              imu_healthy: true, imu_calibrated: true, bench_active: false, stop_latched: stopLatched,
+              intensity: thr, steering: steer, pitch_percent: pitch, command_count: cmdCount,
+              command_age_ms: 20, command_fresh: true, generation: gen, control_armed: armed,
+              is_controller: true, auto_mode: auto, actuation_enabled: true, flight_ready: true,
+              flight_armed: armed, flight_active: powered, flight_state: fState, flight_mode: fMode,
+              flight_fault: 'NONE', last_stop_reason: lastStop, stop_count: stopCount
+            }) });
+          }, 12);
+        },
+        close() { sock.readyState = 3; if (sock.onclose) sock.onclose(); }
+      };
+      setTimeout(() => { if (sock.onopen) sock.onopen(); }, 30);
+      return sock;
+    }
+
+    function connect() {
+      const socket = isDemo ? createDemoSocket() : new WebSocket('ws://' + location.host + '/ws');
+      state.socket = socket;
+      socket.onopen = () => { if (state.socket !== socket) return; state.armed = false; state.intensity = 0; centerJoystick(false); setLink(true); send({ type: 'status' }); if (state.stopPending) send({ type: 'stop' }); };
+      socket.onmessage = event => { if (state.socket !== socket) return; try { render(JSON.parse(event.data)); } catch (_) {} };
+      socket.onclose = () => { if (state.socket !== socket) return; setLink(false); state.reconnect = setTimeout(connect, 1200); };
+      socket.onerror = () => socket.close();
+    }
+
+    // 原生强度/转向滑条与垂直推杆保持完全双向同步。
+    $('intensity').addEventListener('input', event => { if (!state.armed || state.stopPending) return; state.intensity = Number(event.target.value); updateControls(); });
+    $('steering').addEventListener('input', event => { if (!state.armed || state.stopPending) return; const value = Number(event.target.value); centerJoystick(false); state.steering = value; updateControls(); });
+    $('neutral').addEventListener('click', () => { haptic(12); state.intensity = 0; centerJoystick(); pushLog('CMD', '控制值归零（保持解锁）'); });
+    $('straight').addEventListener('click', () => { haptic(8); centerJoystick(); });
+    $('flight-mode').addEventListener('change', event => { state.autoMode = event.target.value === 'auto'; updateControls(); transmitControl(); pushLog('MODE', state.autoMode ? '切换至姿态辅助' : '切换至手动直控'); });
+    $('arm').addEventListener('click', () => {
+      if (!state.online || !state.ready || !state.enabled || state.generation === null || state.armed) return;
+      haptic(20);
+      state.intensity = 0; centerJoystick(false); state.armPending = true; updateControls();
+      pushLog('TX', 'arm gen=' + state.generation + ' mode=' + (state.autoMode ? 'auto' : 'manual'));
+      if (!send({ type: 'arm', seq: ++state.seq, generation: state.generation, intensity: 0, steering: 0, pitch_percent: 0, auto_mode: state.autoMode })) state.armPending = false;
+      setTimeout(() => { if (state.armPending) { state.armPending = false; updateControls(); $('notice').textContent = '解锁尚未确认，请检查连接并重试。'; } }, 1000);
+    });
+    function requestStop() {
+      haptic(35);
+      state.stopPending = true;
+      state.armed = false; state.armPending = false;
+      state.intensity = 0; centerJoystick(false);
+      pushLog('TX', 'EMERGENCY STOP');
+      if (send({ type: 'stop' })) {
+        $('notice').textContent = '停止指令已发送，等待飞控确认。';
+        setTimeout(() => { if (state.stopPending) $('notice').textContent = '停止指令尚未确认；请通过物理方式切断舵机电源。'; }, 1000);
+      } else $('notice').textContent = '停止指令未送达；请通过物理方式切断舵机电源。';
+    }
+    $('stop').addEventListener('click', requestStop);
+    $('stop-quick').addEventListener('click', requestStop);
+
+    // 垂直机械推杆交互（支持触控/鼠标拖拽与键盘上下微调）。
+    function applyThrottleFromEvent(event) {
+      if (!state.armed || state.stopPending) return;
+      const rect = $('throttle-rail').getBoundingClientRect();
+      const ratio = 1 - (event.clientY - rect.top) / Math.max(1, rect.height);
+      const next = Math.max(0, Math.min(100, Math.round(ratio * 100)));
+      if (next !== state.intensity) { state.intensity = next; updateControls(); }
+    }
+    $('throttle-rail').addEventListener('pointerdown', event => {
+      if (!state.armed || state.stopPending || ui.faderPointer !== null) return;
+      if (event.pointerType === 'mouse' && event.button !== 0) return;
+      event.preventDefault(); ui.faderPointer = event.pointerId;
+      $('throttle-rail').setPointerCapture(event.pointerId);
+      applyThrottleFromEvent(event);
+    });
+    $('throttle-rail').addEventListener('pointermove', event => { if (event.pointerId === ui.faderPointer) applyThrottleFromEvent(event); });
+    function releaseFader(event) {
+      if (event.pointerId !== ui.faderPointer) return;
+      if ($('throttle-rail').hasPointerCapture(event.pointerId)) $('throttle-rail').releasePointerCapture(event.pointerId);
+      ui.faderPointer = null;
+    }
+    $('throttle-rail').addEventListener('pointerup', releaseFader);
+    $('throttle-rail').addEventListener('pointercancel', releaseFader);
+    $('throttle-rail').addEventListener('lostpointercapture', releaseFader);
+    $('throttle-rail').addEventListener('keydown', event => {
+      if (!state.armed || state.stopPending) return;
+      const step = event.key === 'ArrowUp' ? 5 : event.key === 'ArrowDown' ? -5 : 0;
+      if (!step) return;
+      event.preventDefault();
+      state.intensity = Math.max(0, Math.min(100, state.intensity + step));
+      updateControls();
+    });
+    document.querySelectorAll('.preset-btn').forEach(btn => btn.addEventListener('click', () => {
+      if (!state.armed || state.stopPending) return;
+      haptic(10);
+      state.intensity = Number(btn.dataset.thr);
+      updateControls();
+      transmitControl();
+    }));
+
+    // 摇杆双轴控制（保持与宿主回归完全一致的死区、圆周限幅和键盘语义）。
+    function applyJoystick(x, y, transmit = false) {
+      const length = Math.hypot(x, y);
+      if (length <= STICK_DEADZONE) { state.steering = 0; state.pitch = 0; }
+      else {
+        const radius = Math.min(1, length);
+        const gain = (radius - STICK_DEADZONE) / (1 - STICK_DEADZONE) / length;
+        state.steering = Math.round(x * gain * 100);
+        state.pitch = Math.round(y * gain * 100);
+      }
+      updateControls(); if (transmit) transmitControl();
+    }
+    function moveJoystick(event) {
+      if (event.pointerId !== state.pointerId || !state.armed || state.stopPending) return;
+      const rect = $('joystick').getBoundingClientRect(), travel = joystickTravel();
+      // 屏幕上方对应负俯仰，沿用原 STM32 的俯仰通道，不修改扑翼幅度。
+      applyJoystick((event.clientX - rect.left - rect.width / 2) / travel,
+                    (event.clientY - rect.top - rect.height / 2) / travel);
+    }
+    $('joystick').addEventListener('pointerdown', event => {
+      if (!state.armed || state.stopPending || state.pointerId !== null || event.isPrimary === false) return;
+      if (event.pointerType === 'mouse' && event.button !== 0) return;
+      event.preventDefault(); state.keys.clear(); state.pointerId = event.pointerId;
+      $('joystick').setPointerCapture(event.pointerId); $('joystick').classList.add('dragging');
+      moveJoystick(event); transmitControl();
+    });
+    $('joystick').addEventListener('pointermove', moveJoystick);
+    function releaseJoystick(event) { if (event.pointerId === state.pointerId) centerJoystick(); }
+    $('joystick').addEventListener('pointerup', releaseJoystick);
+    $('joystick').addEventListener('pointercancel', releaseJoystick);
+    $('joystick').addEventListener('lostpointercapture', releaseJoystick);
+    function applyKeys() {
+      applyJoystick(Number(state.keys.has('ArrowRight')) - Number(state.keys.has('ArrowLeft')),
+                    Number(state.keys.has('ArrowDown')) - Number(state.keys.has('ArrowUp')), true);
+    }
+    $('joystick').addEventListener('keydown', event => {
+      if (event.key === 'Escape') { event.preventDefault(); if (state.armed || state.armPending) requestStop(); return; }
+      if (!state.armed || state.stopPending || state.pointerId !== null) return;
+      if (event.key === ' ') { event.preventDefault(); centerJoystick(); return; }
+      if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) return;
+      if (event.repeat) { event.preventDefault(); return; }
+      event.preventDefault(); state.keys.add(event.key); applyKeys();
+    });
+    $('joystick').addEventListener('keyup', event => {
+      if (!state.keys.has(event.key)) return;
+      event.preventDefault(); state.keys.delete(event.key); applyKeys();
+    });
+    $('joystick').addEventListener('blur', () => centerJoystick());
+
+    // 荧光屏配色切换（P1 荧光绿 / P3 复古琥珀 / ICE 工业青）。
+    function setTheme(idx) {
+      ui.themeIdx = idx % themes.length;
+      const name = themes[ui.themeIdx];
+      if (document.documentElement) document.documentElement.setAttribute('data-theme', name);
+      $('theme-toggle').textContent = themeLabels[name];
+      try { if (typeof localStorage !== 'undefined') localStorage.setItem('bf_theme', name); } catch (_) {}
+    }
+    try {
+      if (typeof localStorage !== 'undefined') {
+        const saved = localStorage.getItem('bf_theme');
+        const found = themes.indexOf(saved);
+        if (found >= 0) setTheme(found);
+      }
+    } catch (_) {}
+    $('theme-toggle').addEventListener('click', () => { haptic(8); setTheme(ui.themeIdx + 1); });
+
+    // 诊断日志复制与清空。
+    $('log-clear').addEventListener('click', () => { ui.logs = []; $('event-log').textContent = '日志已清空。'; });
+    $('log-copy').addEventListener('click', () => {
+      const report = '=== BUTTERFLY_FC 诊断快照 ===\n'
+        + 'RTT: ' + (ui.rttMs !== null ? ui.rttMs + 'ms' : 'N/A') + '\n'
+        + 'STATE: ' + JSON.stringify(ui.lastData || {}) + '\n'
+        + '=== LOG ===\n' + ui.logs.join('\n');
+      if (typeof navigator !== 'undefined' && navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(report).then(() => { $('log-copy').textContent = '已复制'; setTimeout(() => { $('log-copy').textContent = '复制报告'; }, 1200); }).catch(() => {});
+      }
+    });
+
+    // 实时双翼运动学 + 目标 PWM 示波器渲染（纯指令可视化，不代表舵机位置反馈）。
+    function drawScope(ts) {
+      const canvas = $('scope-canvas');
+      if (!canvas || typeof canvas.getContext !== 'function') return;
+      const dt = sim.lastTs ? Math.min(50, Math.max(4, ts - sim.lastTs)) : 16;
+      sim.lastTs = ts;
+      const dpr = (typeof window !== 'undefined' && window.devicePixelRatio) ? Math.min(2, window.devicePixelRatio) : 1;
+      const cw = canvas.clientWidth || 360, ch = canvas.clientHeight || 92;
+      if (canvas.width !== Math.round(cw * dpr) || canvas.height !== Math.round(ch * dpr)) {
+        canvas.width = Math.round(cw * dpr); canvas.height = Math.round(ch * dpr);
+      }
+      const ctx = canvas.getContext('2d');
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, cw, ch);
+
+      const cs = typeof getComputedStyle === 'function' && document.documentElement ? getComputedStyle(document.documentElement) : null;
+      const cAccent = cs ? cs.getPropertyValue('--accent').trim() || '#36f28a' : '#36f28a';
+      const cAccent2 = cs ? cs.getPropertyValue('--accent2').trim() || '#ffb534' : '#ffb534';
+      const cDim = 'rgba(138,158,163,0.18)';
+
+      // 与固件 flight_control 保持一致的目标估算：21% 起扑翼，共同半幅 666us，周期 450~350ms。
+      const powered = state.armed && state.intensity > 20;
+      const targetAmp = powered ? 666 : 0;
+      const stepAmp = 10 * (dt / 5);
+      sim.amp = sim.amp < targetAmp ? Math.min(targetAmp, sim.amp + stepAmp) : Math.max(targetAmp, sim.amp - stepAmp);
+      const targetPeriod = Math.round(450 - (state.intensity / 100) * 100);
+      sim.period += (targetPeriod - sim.period) * 0.15;
+      if (state.armed && sim.amp > 0) sim.phase = (sim.phase + dt / Math.max(100, sim.period)) % 1;
+      const wave = -Math.cos(sim.phase * Math.PI * 2);
+      const turnUs = Math.abs(state.steering) <= 6 ? 0 : -Math.round((state.steering / 100) * 166);
+      const pitchUs = Math.round((state.pitch / 100) * 55);
+      let leftUs = 1520, rightUs = 1520;
+      if (state.armed) {
+        if (sim.amp > 1) {
+          leftUs = Math.round(1520 - pitchUs + wave * Math.max(0, sim.amp + turnUs));
+          rightUs = Math.round(1520 + pitchUs - wave * Math.max(0, sim.amp - turnUs));
+        } else {
+          const dOff = (state.steering / 100) * 200, pOff = (state.pitch / 100) * 200;
+          leftUs = Math.round(1520 + (dOff - pOff) / 2);
+          rightUs = Math.round(1520 + (dOff + pOff) / 2);
+        }
+      }
+      $('scope-l').textContent = state.armed ? leftUs + 'µs' : 'OFF';
+      $('scope-r').textContent = state.armed ? rightUs + 'µs' : 'OFF';
+      $('scope-period').textContent = !state.armed ? 'STBY' : powered ? Math.round(sim.period) + 'ms' : 'GLIDE';
+
+      const splitX = Math.round(cw * 0.42);
+      // 左侧：双翼后视运动学矢量图
+      ctx.strokeStyle = cDim;
+      ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(splitX, 6); ctx.lineTo(splitX, ch - 6); ctx.stroke();
+      const cx = splitX * 0.5, cy = ch * 0.54, span = Math.min(splitX * 0.36, ch * 0.44);
+      ctx.strokeStyle = 'rgba(255,255,255,0.08)';
+      ctx.beginPath(); ctx.arc(cx, cy, span, Math.PI * 0.72, Math.PI * 1.28); ctx.stroke();
+      ctx.beginPath(); ctx.arc(cx, cy, span, -Math.PI * 0.28, Math.PI * 0.28); ctx.stroke();
+      const lRad = ((leftUs - 1520) / 1000) * 0.92;
+      const rRad = -((rightUs - 1520) / 1000) * 0.92;
+      const drawWing = (dir, rad, color) => {
+        const ang = dir < 0 ? Math.PI - rad : rad;
+        const tipX = cx + Math.cos(ang) * span, tipY = cy + Math.sin(ang) * span;
+        const midX = cx + Math.cos(ang - dir * 0.24) * (span * 0.66);
+        const midY = cy + Math.sin(ang - dir * 0.24) * (span * 0.66);
+        ctx.fillStyle = state.armed ? (dir < 0 ? 'rgba(54,242,138,0.12)' : 'rgba(255,181,52,0.12)') : 'rgba(138,158,163,0.07)';
+        ctx.strokeStyle = state.armed ? color : '#53646a';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath(); ctx.moveTo(cx + dir * 5, cy - 3); ctx.lineTo(tipX, tipY); ctx.lineTo(midX, midY + 9); ctx.lineTo(cx + dir * 5, cy + 5); ctx.closePath();
+        ctx.fill(); ctx.stroke();
+        ctx.beginPath(); ctx.arc(tipX, tipY, 2.2, 0, Math.PI * 2); ctx.fillStyle = state.armed ? color : '#53646a'; ctx.fill();
+      };
+      drawWing(-1, lRad, cAccent);
+      drawWing(1, rRad, cAccent2);
+      // 机身中心块
+      ctx.fillStyle = '#182226'; ctx.strokeStyle = state.armed ? cAccent : '#53646a'; ctx.lineWidth = 1.4;
+      ctx.beginPath(); ctx.rect(cx - 4, cy - 10, 8, 20); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = 'rgba(205,224,228,0.85)'; ctx.font = 'bold 9.5px monospace';
+      ctx.fillText('H1-L', 8, 14); ctx.fillText('H2-R', splitX - 31, 14);
+      ctx.fillStyle = 'rgba(150,172,177,0.65)'; ctx.font = '8.5px monospace';
+      ctx.fillText('SIM TARGET', 8, ch - 6);
+
+      // 右侧：双通道滚动目标脉宽示波器
+      const ox = splitX + 8, ow = cw - ox - 8, oy = 8, oh = ch - 16;
+      ctx.strokeStyle = 'rgba(255,255,255,0.06)';
+      ctx.lineWidth = 1;
+      for (let i = 0; i <= 4; i++) {
+        const y = oy + (oh * i) / 4;
+        ctx.beginPath(); ctx.moveTo(ox, y); ctx.lineTo(ox + ow, y); ctx.stroke();
+      }
+      sim.traceL.push(state.armed ? leftUs : 1520);
+      sim.traceR.push(state.armed ? rightUs : 1520);
+      const maxPts = Math.max(40, Math.floor(ow / 2.2));
+      while (sim.traceL.length > maxPts) { sim.traceL.shift(); sim.traceR.shift(); }
+      const plot = (arr, color) => {
+        ctx.strokeStyle = state.armed ? color : '#47575d';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        for (let i = 0; i < arr.length; i++) {
+          const px = ox + (i / Math.max(1, maxPts - 1)) * ow;
+          const py = oy + oh - ((arr[i] - 500) / 2000) * oh;
+          if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+        }
+        ctx.stroke();
+        if (arr.length > 0 && state.armed) {
+          const lx = ox + ((arr.length - 1) / Math.max(1, maxPts - 1)) * ow;
+          const ly = oy + oh - ((arr[arr.length - 1] - 500) / 2000) * oh;
+          ctx.fillStyle = color;
+          ctx.beginPath(); ctx.arc(lx, ly, 2.5, 0, Math.PI * 2); ctx.fill();
+        }
+      };
+      plot(sim.traceL, cAccent);
+      plot(sim.traceR, cAccent2);
+      requestAnimationFrame(drawScope);
+    }
+
+    window.addEventListener('resize', updateControls);
+    document.querySelectorAll('.nav button').forEach(button => button.addEventListener('click', () => {
+      centerJoystick();
+      document.querySelectorAll('.nav button').forEach(item => item.classList.toggle('selected', item === button));
+      document.querySelectorAll('.panel').forEach(item => item.classList.toggle('active', item.id === button.dataset.panel));
+    }));
+    setInterval(() => {
+      if (!state.online) return;
+      if (state.armed && !state.stopPending && !document.hidden) transmitControl();
+      else send({ type: 'status' });
+    }, 100);
+    document.addEventListener('visibilitychange', () => { if (document.hidden && (state.armed || state.armPending)) requestStop(); else if (!document.hidden && state.online) send({ type: 'status' }); });
+    window.addEventListener('pagehide', () => { if (state.armed || state.armPending) requestStop(); });
+    updateControls(); connect();
+    if (typeof requestAnimationFrame === 'function') requestAnimationFrame(drawScope);
+  </script>
+</body>
+</html>

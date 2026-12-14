@@ -1,0 +1,75 @@
+menu "仿生蝴蝶网页遥控"
+
+    config BUTTERFLY_AP_PASSWORD
+        string "飞控 Wi-Fi 热点密码"
+        default "Butterfly2026"
+        help
+            首次联网试验使用的热点密码。正式使用前请改为仅自己知道的密码。
+
+    config BUTTERFLY_ENABLE_SERVO_BENCH
+        bool "启用 BOOT 舵机台架模式"
+        default n
+        help
+            仅在舵机台架验证时启用。可选固定中位、小幅往复或空载运动控制，上电仍不输出 PWM，
+            须在电池与 IMU 条件满足后点按 BOOT 启动。网页专用版本可关闭此项。
+
+    config BUTTERFLY_ENABLE_WEB_FLIGHT
+        bool "启用 STM32 算法迁移后的网页飞行模式"
+        depends on !BUTTERFLY_ENABLE_SERVO_BENCH
+        default y
+        help
+            启动已存在的热点和网页，明确解锁后由唯一飞行控制链驱动左右舵机。
+            与 BOOT 台架及 VOFA 串口调参互斥；BOOT 在此模式仅作为停止按键。
+            保持机体静止完成 IMU 标定，停止、断线或超时后必须重新解锁。
+
+    choice BUTTERFLY_SERVO_BENCH_OUTPUT
+        prompt "舵机台架输出接口"
+        depends on BUTTERFLY_ENABLE_SERVO_BENCH
+        default BUTTERFLY_SERVO_BENCH_BOTH
+        help
+            可选择 H1 左侧 GPIO4、H2 右侧 GPIO5，或两路同时输出。
+            双路往复使用同一运动相位和左右镜像脉宽；须先通过两只舵机的独立测试。
+            修改后需重新编译和烧录，不能在 PWM 输出过程中切换接线。
+
+        config BUTTERFLY_SERVO_BENCH_H1
+            bool "H1 / GPIO4：左侧舵机"
+
+        config BUTTERFLY_SERVO_BENCH_H2
+            bool "H2 / GPIO5：右侧舵机"
+
+        config BUTTERFLY_SERVO_BENCH_BOTH
+            bool "H1 + H2：双舵机台架"
+
+    endchoice
+
+    choice BUTTERFLY_SERVO_BENCH_MOTION
+        prompt "舵机台架运动模式"
+        depends on BUTTERFLY_ENABLE_SERVO_BENCH
+        default BUTTERFLY_SERVO_BENCH_CONTROL
+        help
+            固定中位用于核对摇臂和连杆的机械安装位置。
+            小幅往复沿用已验证轨迹，切换后需重新编译和烧录。
+            空载运动控制支持参数斜坡、连续相位和左右混控，未验证翼架安全端点。
+
+        config BUTTERFLY_SERVO_BENCH_CENTER
+            bool "固定中位：持续输出 1520 微秒"
+
+        config BUTTERFLY_SERVO_BENCH_SWING
+            bool "小幅往复：中位附近缓慢摆动"
+
+        config BUTTERFLY_SERVO_BENCH_CONTROL
+            bool "空载运动控制：平滑启动"
+
+    endchoice
+
+    config BUTTERFLY_ENABLE_MOTION_CONSOLE
+        bool "启用 VOFA+ 串口调参与曲线输出"
+        depends on BUTTERFLY_ENABLE_SERVO_BENCH && BUTTERFLY_SERVO_BENCH_CONTROL
+        default n
+        help
+            默认关闭。关闭时不编译串口调参与曲线模块，不接收调参命令，不发送曲线帧。
+            普通启动与故障日志仍保留；需要调参时请显式启用并重新编译、烧录。
+            主循环限量读取短命令，不启动 Wi-Fi，不安装新的串口驱动。
+            串口可调幅度、周期、差动和偏置，并可停止；启动仍由 BOOT 触发。
+
+endmenu
